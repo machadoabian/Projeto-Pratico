@@ -1,8 +1,11 @@
-from db import (testar_conexao, criar_colecoes, criar_indices, criar_validadores,
-                criar_usuario, listar_usuarios, atualizar_usuario, deletar_usuario,
-                criar_estudante, listar_estudantes, atualizar_estudante, deletar_estudante,
-                criar_curso, listar_cursos, atualizar_curso, deletar_curso,
-                criar_vinculo, listar_vinculos, atualizar_vinculo, deletar_vinculo)
+from Banco.conexao import testar_conexao
+from Banco.colecoes import criar_colecoes, remover_colecao_incorreta
+from Banco.indices import criar_indices
+from Banco.validadores import criar_validadores
+from CRUD.usuarioMongoDB import (criar_usuario, listar_usuarios, atualizar_usuario, deletar_usuario)
+from CRUD.estudanteMongoDB import (criar_estudante, listar_estudantes, atualizar_estudante, deletar_estudante)
+from CRUD.cursoMongoDB import (criar_curso, listar_cursos, atualizar_curso, deletar_curso)
+from CRUD.vinculoMongoDB import (criar_vinculo, listar_vinculos, atualizar_vinculo, deletar_vinculo)
 
 def menu():
     print("=== SISTEMA DA UNIVERSIDADE ===")
