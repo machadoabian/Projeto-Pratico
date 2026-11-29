@@ -1,6 +1,8 @@
 import os
 from pymongo import MongoClient
 from dotenv import load_dotenv
+from pymongo.errors import DuplicateKeyError
+from datetime import datetime
 
 load_dotenv()
 
@@ -101,10 +103,15 @@ def criar_validadores():
             "properties": {
                 "cpf": {
                     "bsonType": "string",
+                    "maxLength": 13,
                     "description": "CPF deve ser armazenado como texto"
                 },
                 "nome": {
-                    "bsonType": "string"
+                    "bsonType": "string",
+                    "maxLength": 100
+                },
+                "data_nascimento": {
+                    "bsonType": ["date", "null"]
                 },
                 "email": {
                     "bsonType": "array",
@@ -119,10 +126,12 @@ def criar_validadores():
                     }
                 },
                 "login": {
-                    "bsonType": ["string", "null"]
+                    "bsonType": ["string", "null"],
+                    "maxLength": 45
                 },
                 "senha": {
-                    "bsonType": ["string", "null"]
+                    "bsonType": ["string", "null"],
+                    "maxLength": 32
                 }
             }
         }
@@ -147,7 +156,8 @@ def criar_validadores():
                     "maxLength": 7
                 },
                 "cpf": {
-                    "bsonType": ["string", "null"]
+                    "bsonType": ["string", "null"],
+                    "maxLength": 13
                 },
                 "departamento": {
                     "bsonType": ["string", "null"],
@@ -207,7 +217,7 @@ def criar_validadores():
                 },
                 "chefe": {
                     "bsonType": ["string", "null"],
-                    "maxLength": 20
+                    "maxLength": 7
                 },
                 "orcamento": {
                     "bsonType": [
@@ -217,7 +227,7 @@ def criar_validadores():
                         "decimal",
                         "null"
                     ],
-                    "minimum": 0.0000000001
+                    "minimum": 0
                 },
                 "comissal": {
                     "bsonType": [
@@ -307,7 +317,8 @@ def criar_validadores():
                     "maxLength": 7
                 },
                 "cpf": {
-                    "bsonType": ["string", "null"]
+                    "bsonType": ["string", "null"],
+                    "maxLength": 13
                 },
                 "MC": {
                     "bsonType": [
@@ -537,10 +548,10 @@ def criar_validadores():
                 },
                 "dia": {
                     "bsonType": "string",
-                    "maxLength": 9
+                    "maxLength": 15
                 },
                 "slot": {
-                    "bsonType": "string"
+                    "bsonType": ["int", "long"]
                 }
             }
         }
@@ -668,3 +679,105 @@ def criar_validadores():
     })
 
     print("Validador da coleção cursa criado com sucesso")
+
+#CRUD usuário
+def criar_usuario(cpf, nome, data_nascimento=None, email=None, telefone=None, login=None, senha=None):
+    usuario = {
+        "cpf": cpf,
+        "nome": nome,
+        "data_nascimento": data_nascimento,
+        "email": email if email is not None else [],
+        "telefone": telefone if telefone is not None else [],
+        "login": login,
+        "senha": senha
+    }
+
+    try:
+        banco["usuario"].insert_one(usuario)
+        print(f"Usuário {nome} criado com sucesso.")
+        return True
+    except DuplicateKeyError:
+        print(f"Erro: CPF ou login já cadastrado.")
+        return False
+    except Exception as erro:
+        print(f"Erro ao criar usuário: {erro}")
+        return False
+
+def listar_usuarios():
+    usuarios = list(banco["usuario"].find())
+    if len(usuarios) == 0:
+        print("Nenhum usuário cadastrado.")
+    else:
+        for usuario in usuarios:
+            print(usuario)
+
+def atualizar_usuario(cpf, novos_dados):
+    resultado = banco["usuario"].update_one({"cpf": str(cpf)}, {"$set": novos_dados})
+    if resultado.matched_count > 0:
+        if resultado.modified_count > 0:
+            print("Usuário atualizado com sucesso.")
+        else:
+            print("Nenhum dado foi alterado.")
+    else:
+        print("Usuário não encontrado.")
+
+def deletar_usuario(cpf):
+    resultado = banco["usuario"].delete_one({"cpf": str(cpf)})
+
+    if resultado.deleted_count > 0:
+        print("Usuário deletado com sucesso.")
+    else:
+        print("Usuário não encontrado.")
+
+#CRUD estudante
+def criar_estudante(mat_estudante, cpf=None, MC=None, ano_ingresso=None):
+    if cpf is not None:
+        if banco["usuario"].find_one({"cpf": str(cpf)}) is None:
+            print("Erro: usuário não encontrado.")
+            return False
+        
+    estudante = {
+        "mat_estudante": mat_estudante,
+        "cpf": str(cpf) if cpf is not None else None,
+        "MC": MC,
+        "ano_ingresso": ano_ingresso
+    }
+
+    try:
+        banco["estudante"].insert_one(estudante)
+        print(f"Estudante {mat_estudante} criado com sucesso.")
+        return True
+    except DuplicateKeyError:
+        print(f"Erro: matrícula ou cpf já cadastrados.")
+        return False
+    except Exception as erro:
+        print(f"Erro ao criar estudante: {erro}")
+        return False
+
+def listar_estudantes():
+    estudantes = list(banco["estudante"].find())
+
+    if len(estudantes) == 0:
+        print("Nenhum estudante cadastrado.")
+    else:
+        for estudante in estudantes:
+            print(estudante)
+
+def atualizar_estudante(mat_estudante, novos_dados):
+    resultado = banco["estudante"].update_one({"mat_estudante": mat_estudante}, {"$set": novos_dados})
+
+    if resultado.matched_count > 0:
+        if resultado.modified_count > 0:
+            print("Estudante atualizado com sucesso.")
+        else:
+            print("Nenhum dado foi alterado.")
+    else:
+        print("Estudante não encontrado.")
+
+def deletar_estudante(mat_estudante):
+    resultado = banco["estudante"].delete_one({"mat_estudante": mat_estudante})
+
+    if resultado.deleted_count > 0:
+        print("Estudante deletado com sucesso.")
+    else:
+        print("Estudante não encontrado.")
