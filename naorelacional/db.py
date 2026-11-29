@@ -1,5 +1,5 @@
 import os
-from pymongo import MongoClient
+from pymongo import MongoClient, ReturnDocument
 from dotenv import load_dotenv
 from pymongo.errors import DuplicateKeyError
 from datetime import datetime
@@ -63,14 +63,15 @@ def criar_indices():
     banco["departamento"].create_index("cod_depto", unique=True, name="pk_departamento")
 
     banco["curso"].create_index("idCurso", unique=True, name="pk_curso")
-    banco["curso"].create_index([("nome", 1), ("turno", 1), ("campus", 1), ("nivel", 1)], unique=True, name="uk_curso")
+    banco["curso"].drop_index("uk_curso")
+    banco["curso"].create_index([("nome", 1), ("turno", 1), ("campus", 1), ("nivel", 1)], unique=True, name="uk_curso", partialFilterExpression={"campus": {"$type": "string"}, "nivel": {"$type": "string"}})
 
     banco["estudante"].create_index("mat_estudante", unique=True, name="pk_estudante")
     banco["estudante"].create_index("cpf", unique=True, name="uk_estudante_cpf", partialFilterExpression={"cpf": {"$type": "string"}})
 
     banco["vinculo"].create_index("idVinculo", unique=True, name="pk_vinculo")
 
-    banco["projeto"].create_index("idProjeto", unique=True, name="pk_projeto")
+    banco["projeto"].create_index("id_projeto", unique=True, name="pk_projeto")
 
     banco["plano"].create_index([("mat_estudante", 1), ("ano", 1)], unique=True, name="pk_plano")
 
@@ -83,12 +84,14 @@ def criar_indices():
     banco["horario"].create_index("id_horario", unique=True, name="pk_horario")
 
     banco["turma"].create_index("id_turma", unique=True, name="pk_turma")
-    banco["turma"].create_index([("cod_disc", 1), ("numero", 1), ("semestre", 1), ("ano", 1)], unique=True, name="uk_turma")
-
+    banco["turma"].drop_index("uk_turma")
+    banco["turma"].create_index([("cod_disc", 1), ("numero", 1), ("semestre", 1), ("ano", 1)], unique=True, name="uk_turma", partialFilterExpression={"numero": {"$type": "int"}, "semestre": {"$type": "int"}, "ano": {"$type": "int"}})
+    
     banco["leciona"].create_index([("id_turma", 1), ("mat_professor", 1)], unique=True, name="pk_leciona")
 
     banco["alocacao"].create_index([("id_turma", 1), ("id_horario", 1)], unique=True, name="pk_alocacao")
-    banco["alocacao"].create_index([("id_horario", 1), ("id_sala", 1)], unique=True, name="uk_alocacao_horario_sala")
+    banco["alocacao"].drop_index("uk_alocacao_horario_sala")
+    banco["alocacao"].create_index([("id_horario", 1), ("id_sala", 1)], unique=True, name="uk_alocacao_horario_sala", partialFilterExpression={"id_sala": {"$type": "int"}})
 
     banco["cursa"].create_index([("mat_estudante", 1), ("id_turma", 1)], unique=True, name="pk_cursa")
 
@@ -682,17 +685,17 @@ def criar_validadores():
 
 #CRUD usuário
 def criar_usuario(cpf, nome, data_nascimento=None, email=None, telefone=None, login=None, senha=None):
-    usuario = {
-        "cpf": cpf,
-        "nome": nome,
-        "data_nascimento": data_nascimento,
-        "email": email if email is not None else [],
-        "telefone": telefone if telefone is not None else [],
-        "login": login,
-        "senha": senha
-    }
-
     try:
+        usuario = {
+            "cpf": str(cpf),
+            "nome": nome,
+            "data_nascimento": data_nascimento,
+            "email": email if email is not None else [],
+            "telefone": telefone if telefone is not None else [],
+            "login": login,
+            "senha": senha
+        }
+
         banco["usuario"].insert_one(usuario)
         print(f"Usuário {nome} criado com sucesso.")
         return True
@@ -712,6 +715,10 @@ def listar_usuarios():
             print(usuario)
 
 def atualizar_usuario(cpf, novos_dados):
+    if "cpf" in novos_dados:
+        print("Erro: não é permitido alterar o CPF.")
+        return False
+
     resultado = banco["usuario"].update_one({"cpf": str(cpf)}, {"$set": novos_dados})
     if resultado.matched_count > 0:
         if resultado.modified_count > 0:
@@ -721,7 +728,17 @@ def atualizar_usuario(cpf, novos_dados):
     else:
         print("Usuário não encontrado.")
 
+    return resultado.matched_count > 0
+
+#Tanto estudante.cpf quanto professor.cpf possuem uma chave estrangeira para usuario.cpf com ON DELETE SET NULL.
+#Isso significa que, ao excluir um usuário, os CPFs associados a ele nessas duas coleções devem ser definidos como None antes da exclusão.
 def deletar_usuario(cpf):
+    cpf = str(cpf)
+
+    banco["estudante"].update_many({"cpf": cpf}, {"$set": {"cpf": None}})
+
+    banco["professor"].update_many({"cpf": cpf}, {"$set": {"cpf": None}})
+
     resultado = banco["usuario"].delete_one({"cpf": str(cpf)})
 
     if resultado.deleted_count > 0:
@@ -731,19 +748,19 @@ def deletar_usuario(cpf):
 
 #CRUD estudante
 def criar_estudante(mat_estudante, cpf=None, MC=None, ano_ingresso=None):
-    if cpf is not None:
-        if banco["usuario"].find_one({"cpf": str(cpf)}) is None:
-            print("Erro: usuário não encontrado.")
-            return False
-        
-    estudante = {
-        "mat_estudante": mat_estudante,
-        "cpf": str(cpf) if cpf is not None else None,
-        "MC": MC,
-        "ano_ingresso": ano_ingresso
-    }
-
     try:
+        if cpf is not None:
+            if banco["usuario"].find_one({"cpf": str(cpf)}) is None:
+                print("Erro: usuário não encontrado.")
+                return False
+            
+        estudante = {
+            "mat_estudante": mat_estudante,
+            "cpf": str(cpf) if cpf is not None else None,
+            "MC": MC,
+            "ano_ingresso": ano_ingresso
+        }
+
         banco["estudante"].insert_one(estudante)
         print(f"Estudante {mat_estudante} criado com sucesso.")
         return True
@@ -763,7 +780,24 @@ def listar_estudantes():
         for estudante in estudantes:
             print(estudante)
 
+#Não permite alterar matrícula
+#Impede que um estudante seja associado a um cpf inexistente em usuário
 def atualizar_estudante(mat_estudante, novos_dados):
+    if "mat_estudante" in novos_dados:
+        print("Erro: não é permitido alterar a matrícula.")
+        return False
+
+    if "cpf" in novos_dados and novos_dados["cpf"] is not None:
+        cpf = str(novos_dados["cpf"])
+
+        usuario = banco["usuario"].find_one({"cpf": cpf})
+
+        if usuario is None:
+            print("Erro: usuário não encontrado.")
+            return False
+
+        novos_dados["cpf"] = cpf
+
     resultado = banco["estudante"].update_one({"mat_estudante": mat_estudante}, {"$set": novos_dados})
 
     if resultado.matched_count > 0:
@@ -774,10 +808,160 @@ def atualizar_estudante(mat_estudante, novos_dados):
     else:
         print("Estudante não encontrado.")
 
+    return resultado.matched_count > 0
+
+#A tabela vinculo possui uma chave estrangeira para estudante.mat_estudante com ON DELETE SET NULL
+#Portanto, quando um estudante é excluído, os vínculos associados a ele devem permanecer no banco, mas com mat_estudante = None
 def deletar_estudante(mat_estudante):
+    banco["vinculo"].update_many({"mat_estudante": mat_estudante}, {"$set": {"mat_estudante": None}})
+
     resultado = banco["estudante"].delete_one({"mat_estudante": mat_estudante})
 
     if resultado.deleted_count > 0:
         print("Estudante deletado com sucesso.")
     else:
         print("Estudante não encontrado.")
+
+#Gerar IDs de vínculo e curso
+def gerar_id(nome_contador):
+    contador = banco["contadores"].find_one_and_update({"_id": nome_contador}, {"$inc": {"sequencia": 1}}, upsert=True, return_document=ReturnDocument.AFTER)
+    return contador["sequencia"]
+
+#CRUD vínculo
+def criar_vinculo(mat_estudante, curso, data_entrada=None, status=None, data_saida=None):
+    try:
+        if banco["estudante"].find_one({"mat_estudante": mat_estudante}) is None:
+            print("Erro: estudante não encontrado.")
+            return False
+
+        if banco["curso"].find_one({"idCurso": curso}) is None:
+            print("Erro: curso não encontrado.")
+            return False
+
+        vinculo = {
+            "idVinculo": gerar_id("idVinculo"),
+            "mat_estudante": mat_estudante,
+            "curso": curso,
+            "data_entrada": data_entrada,
+            "status": status,
+            "data_saida": data_saida
+        }
+
+        banco["vinculo"].insert_one(vinculo)
+        print("Vínculo cadastrado com sucesso.")
+        return True
+    except Exception as erro:
+        print(f"Erro ao cadastrar vínculo: {erro}")
+        return False
+
+def listar_vinculos():
+    vinculos = list(banco["vinculo"].find())
+
+    if len(vinculos) == 0:
+        print("Nenhum vínculo cadastrado.")
+    else:
+        for vinculo in vinculos:
+            print(vinculo)
+
+#Se a matrícula do estudante for alterada, o estudante informado precisa existir na coleção estudante.
+#Se o curso for alterado, o curso informado precisa existir na coleção curso.
+#ID do vínculo é chave primária.
+def atualizar_vinculo(id_vinculo, novos_dados):
+    if "idVinculo" in novos_dados:
+        print("Erro: não é permitido alterar o ID do vínculo.")
+        return False
+
+    if "mat_estudante" in novos_dados and novos_dados["mat_estudante"] is not None:
+        estudante = banco["estudante"].find_one({"mat_estudante": novos_dados["mat_estudante"]})
+
+        if estudante is None:
+            print("Erro: estudante não encontrado.")
+            return False
+
+    if "curso" in novos_dados and novos_dados["curso"] is not None:
+        curso = banco["curso"].find_one({"idCurso": novos_dados["curso"]})
+
+        if curso is None :
+            print("Erro: curso não encontrado.")
+            return False
+
+    resultado = banco["vinculo"].update_one({"idVinculo": id_vinculo}, {"$set": novos_dados})
+
+    if resultado.matched_count > 0:
+        if resultado.modified_count > 0:
+            print("Vínculo atualizado com sucesso.")
+        else:
+            print("Nenhum dado foi alterado.")
+    else:
+        print("Vínculo não encontrado.")
+
+    return resultado.matched_count > 0
+
+def deletar_vinculo(id_vinculo):
+    resultado = banco["vinculo"].delete_one({"idVinculo": id_vinculo})
+
+    if resultado.deleted_count > 0:
+        print("Vínculo deletado com sucesso.")
+    else:
+        print("Vínculo não encontrado.")
+
+#CRUD curso
+def criar_curso(nome, turno, grau=None, campus=None, nivel=None):
+    try:
+        curso = {
+            "idCurso": gerar_id("idCurso"),
+            "nome": nome,
+            "turno": turno,
+            "grau": grau,
+            "campus": campus,
+            "nivel": nivel
+        }
+
+        banco["curso"].insert_one(curso)
+        print("Curso cadastrado com sucesso.")
+        return True
+    except DuplicateKeyError:
+        print("Erro: já existe um curso com essas características.")
+        return False
+    except Exception as erro:
+        print(f"Erro ao cadastrar curso: {erro}")
+        return False
+
+def listar_cursos():
+    cursos = list(banco["curso"].find())
+
+    if len(cursos) == 0:
+        print("Nenhum curso cadastrado.")
+    else:
+        for curso in cursos:
+            print(curso)
+
+#ID do curso é chave primária
+def atualizar_curso(id_curso, novos_dados):
+    if "idCurso" in novos_dados:
+        print("Erro: não é permitido alterar o ID do curso")
+        return False
+
+    resultado = banco["curso"].update_one({"idCurso": id_curso}, {"$set": novos_dados})
+
+    if resultado.matched_count > 0:
+        if resultado.modified_count > 0:
+            print("Curso atualizado com sucesso.")
+        else:
+            print("Nenhum dado foi alterado.")
+    else:
+        print("Curso não encontrado.")
+
+    return resultado.matched_count > 0
+
+#No esquema SQL, a coluna vinculo.curso possui uma chave estrangeira para curso.idCurso com ON DELETE SET NULL.
+#Então, antes de excluir um curso,sua referência precisa ser removida dos vínculos associados.
+def deletar_curso(id_curso):
+    banco["vinculo"].update_many({"curso": id_curso}, {"$set": {"curso": None}})
+
+    resultado = banco["curso"].delete_one({"idCurso": id_curso})
+
+    if resultado.deleted_count > 0:
+        print("Curso excluído com sucesso.")
+    else:
+        print("Curso não encontrado.")
