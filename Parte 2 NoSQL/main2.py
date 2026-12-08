@@ -1,5 +1,5 @@
 from Banco.conexao import testar_conexao
-from Banco.colecoes import criar_colecoes, remover_colecao_incorreta
+from Banco.colecoes import criar_colecoes
 from Banco.indices import criar_indices
 from Banco.validadores import criar_validadores
 from CRUD.usuarioMongoDB import (criar_usuario, listar_usuarios, atualizar_usuario, deletar_usuario)

@@ -1,13 +1,23 @@
 import os
 from pymongo import MongoClient, ReturnDocument
 from dotenv import load_dotenv
+from pathlib import Path
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
-MONGO_URI = os.getenv("MONGO_URI")
+MONGO_HOST = os.getenv("MONGO_HOST")
+MONGO_PORT = int(os.getenv("MONGO_PORT"))
+MONGO_USER = os.getenv("MONGO_USER")
+MONGO_PASSWORD = os.getenv("MONGO_PASSWORD")
 MONGO_DATABASE = os.getenv("MONGO_DATABASE")
 
-cliente = MongoClient(MONGO_URI)
+cliente = MongoClient(
+    host=MONGO_HOST,
+    port=MONGO_PORT,
+    username=MONGO_USER,
+    password=MONGO_PASSWORD,
+    authSource="admin"
+)
 
 banco = cliente[MONGO_DATABASE]
 
